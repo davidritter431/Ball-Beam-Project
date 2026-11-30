@@ -22,15 +22,17 @@ module VGA_Dashboard (
     wire active_video = (pixel_x < 640) && (pixel_y < 480);
 
     // Store 30 seconds of LiDAR data at approximately 100 samples/second.
-    // The 3000-entry memory contains the
-    // 30-second circular history. Reset clears the pointers, not the memory.
+    // A 4096-entry memory is used; only entries 0..2999 are part of the
+    // 30-second circular history.
     reg [15:0] history [0:2999];
     reg [11:0] write_ptr = 0;
     reg [11:0] sample_count = 0;
+    integer i;
     always @(posedge clk100) begin
         if (reset) begin
             write_ptr <= 0;
             sample_count <= 0;
+            for (i=0; i<3000; i=i+1) history[i] <= 0;
         end else if (sample_valid) begin
             history[write_ptr] <= distance_cm;
             if (write_ptr == 12'd2999) write_ptr <= 0;
@@ -225,7 +227,7 @@ module VGA_Dashboard (
     wire [8:0] trace_y = 9'd410 - (({8'd0,hist_clamped} * 16'd220) / 16'd60);
     wire [7:0] target_clamped = (target_cm>16'd60) ? 8'd60 : target_cm[7:0];
     wire [8:0] target_y = 9'd410 - (({8'd0,target_clamped} * 16'd220) / 16'd60);
-    // Keep the existing 5 cm error tolerance around the current target.
+    // Keep the existing 5 cm error tolerance around the 29 cm target.
     wire [7:0] tolerance_low_cm = (target_cm > 16'd5) ? target_cm - 16'd5 : 8'd0;
     wire [7:0] tolerance_high_cm = (target_cm + 16'd5 > 16'd60) ? 8'd60 : target_cm + 16'd5;
     wire [8:0] tolerance_low_y = 9'd410 - (({8'd0,tolerance_low_cm} * 16'd220) / 16'd60);
