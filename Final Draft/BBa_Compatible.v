@@ -7,7 +7,7 @@
 // Modified: SR04 ultrasonic (Trig/Echo) replaced with TFmini-S LiDAR (UART, 115200 8N1), PD controller kept
 //////////////////////////////////////////////////////////////////////////////////
 module BBa(clk100,sw,seg,disp,PWM,lidar_rx,lidar_tx,red1,TestA2,position_led,buzzer,
-    vga_red_o,vga_green_o,vga_blue_o,vga_hs_o,vga_vs_o);
+vga_red_o, vga_green_o, vga_blue_o, vga_hs_o, vga_vs_o); // Original ports retained; VGA ports added
 input clk100;
 input [15:0] sw;
 output [7:0] seg;
@@ -17,10 +17,13 @@ input lidar_rx;   //the TFmini-S TXD (Pmod JB1)
 output lidar_tx;  //the TFmini-S RXD (Pmod JB2), optional, held idle-high
 output red1;
 output TestA2;
-output reg [4:0] position_led; // Five external LEDs, one-hot position indicator
-output buzzer;               // Passive piezo: crossing chirp and settled success beeps
-output [3:0] vga_red_o, vga_green_o, vga_blue_o;
-output vga_hs_o, vga_vs_o;
+output reg [4:0] position_led; // Original five-position LED indicator
+output buzzer;               // Original passive piezo buzzer output
+output [3:0] vga_red_o; // Added proceeding 5 output declarations
+output [3:0] vga_green_o;
+output [3:0] vga_blue_o;
+output vga_hs_o;
+output vga_vs_o;
 
 reg [31:0]count;
 reg [3:0] NextState;
@@ -271,8 +274,9 @@ always @(posedge clk100) begin
         buzzer_count <= buzzer_count + 15'd1;
     end
 end
-assign buzzer = distance_valid && beep_on && buzzer_wave;
+assign buzzer = beep_on && buzzer_wave;
 // --------------------------------------------------------------------------
+
 
 assign TestA2 = count[19];//
 PWM_Gen IN105 (clk100,PWM_limited,PWM);//Replace the concatination with the PID output
@@ -371,7 +375,6 @@ VGA_Dashboard VGA1 (
     .vga_hs(vga_hs_o),
     .vga_vs(vga_vs_o)
 );
-
 
 endmodule
 // ***********************************************************
@@ -582,16 +585,18 @@ reg [63:0] Count;
 wire [63:0] RInput;
 initial begin
 Count = 0;
+PWM_Pulse = 0;
 end
 always@(posedge clk100) begin
 Count <= Count + 64'd1;
-if(Count == 64'd599_999) Count <= 64'd0000000; // ***Changed to 6ms period
+if(Count == 64'd600_000) Count <= 64'd0000000; // ***Changed to 6ms period
 end
 //Limits PWM output to range of 1ms to 2ms = useful range
 assign RInput = (Input < 64'd100_000)? 64'd100_000:((Input > 64'd200_000)? 64'd200_000:Input);
 always@(*) begin
 if(RInput > Count) PWM_Pulse = 1;
-else end
+else PWM_Pulse = 0;
+end
 endmodule
 // ***************************************************************
 module SSEG (seg,disp,clk100,BCD,PWM);
@@ -609,12 +614,8 @@ initial begin
     Location = 0;
     Digit = 0;
 end
-reg [14:0] scan_count = 15'd10001;
-wire scan_tick = (scan_count == 15'd20001);
-always @(posedge clk100) begin
-    if (scan_tick) scan_count <= 15'd0;
-    else scan_count <= scan_count + 1'b1;
-end
+wire Clk_Multi;
+CLK100MHZ_divider IN432476(clk100, Clk_Multi);
 always@(*) begin
     if(Digit == 4'b0000) seg[6:0] = 7'b1000000; // Make 0 with LEDs
     if(Digit == 4'b0001) seg[6:0] = 7'b1001111; // Make 1 with LEDs
@@ -634,8 +635,7 @@ always@(*) begin
     if(Digit == 4'b1111) seg[6:0] = 7'b0001110; // Make F with LEDs
 end
 
-always@(posedge clk100) begin
-    if (scan_tick) begin
+always@(posedge Clk_Multi) begin
     Location <= Location + 1;
     case(Location)
         0: begin
@@ -672,7 +672,6 @@ always@(posedge clk100) begin
             Location <= 0;
         end
     endcase
-    end
 end
 endmodule
 // ************************************************************************
